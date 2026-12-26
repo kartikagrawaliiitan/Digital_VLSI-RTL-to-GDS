@@ -128,7 +128,7 @@ verilator --binary -j 0 -Wall -Wno-SYNCASYNCNET jk_ff.v jk_ff_tb.v --top jk_ff_t
 ---
 
 ## Waveform
-![JK Flip-Flop Simulation Waveform](./waveform.png)
+![JK Flip-Flop Simulation Waveform](./Waveform.png)
 
 ### How to View the Waveform Locally
 ```bash
