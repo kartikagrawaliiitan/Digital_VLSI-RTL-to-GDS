@@ -22,7 +22,7 @@ A JK flip-flop with an **active-high asynchronous preset**. When `preset = 1`, t
 ---
 
 ## Design Code (`jk_ff.v`)
-verilog
+```verilog
 module jk_ff (
 	input preset,
 	input clk,
@@ -51,7 +51,7 @@ endmodule
 ---
 
 ## Testbench Code (`jk_ff_tb.v`)
-verilog
+```verilog
 module jk_ff_tb;
 	reg preset;
 	reg clk;
@@ -96,7 +96,7 @@ endmodule
 ---
 
 ## How to Run (Verilator)
-bash
+```bash
 verilator --binary -j 0 -Wall -Wno-SYNCASYNCNET jk_ff.v jk_ff_tb.v --top jk_ff_tb --timing --CFLAGS "-std=c++20" --trace
 ./obj_dir/Vjk_ff_tb
 ```
@@ -105,7 +105,7 @@ verilator --binary -j 0 -Wall -Wno-SYNCASYNCNET jk_ff.v jk_ff_tb.v --top jk_ff_t
 ---
 
 ## Simulation Output
-text
+```text
 0|preset=1 j=0 k=0 |q=0 qn=1
 0|preset=1 j=0 k=0 |q=1 qn=0
 7|preset=0 j=0 k=0 |q=1 qn=0
@@ -131,8 +131,5 @@ text
 ![JK Flip-Flop Simulation Waveform](./waveform.png)
 
 ### How to View the Waveform Locally
-bash
+```bash
 gtkwave jk_ff_async.vcd
-
-
-
