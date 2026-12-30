@@ -1,7 +1,14 @@
-
 # UART Receiver (FSM-Based, 8N1)
 
-A synchronous Finite State Machine (FSM) UART receiver written in Verilog[cite: 4]. It captures asynchronous serial data (`serial_in`), synchronizes it with a 2-FF synchronizer, samples each bit at the center of the bit window, and reconstructs it into an 8-bit parallel byte (`data_out`)[cite: 4, 5].
+## Introduction
+UART (Universal Asynchronous Receiver Transmitter) is a serial communication protocol used to transfer data between digital systems over a single transmit line and a single receive line.
+
+This Verilog module implements a **synchronous FSM-based UART receiver** operating at **115200 baud** with a **25 MHz system clock** (`217` clock cycles per bit). It supports the standard **8N1 frame format**:
+* **1 Start Bit** (`0`)
+* **8 Data Bits** (LSB first)
+* **1 Stop Bit** (`1`)
+
+To prevent **metastability** when sampling the asynchronous `serial_in` line, the input first passes through a **two-stage synchronizer** (`rx_meta` → `rx_sync`). The FSM detects the falling edge of the start bit, waits half a bit period to sample at the center of the bit for validation, samples all 8 data bits at full baud intervals, checks the stop bit, outputs the reconstructed byte on `data_out`, and asserts `data_ready` for one clock cycle.
 
 ---
 
@@ -32,30 +39,39 @@ A synchronous Finite State Machine (FSM) UART receiver written in Verilog[cite: 
 
 ---
 
-## Timing & Baud Rate Parameters
-
-* **Frame Format (8N1):** 1 Start bit (`0`) + 8 Data bits (LSB first) + 1 Stop bit (`1`)
-* **System Clock (`clk`):** 25 MHz (Period = 40 ns)
-* **Baud Rate:** 115200 bps
-* **Bit Period:** 1 / 115200 ≈ 8.68 µs
-* **Clocks Per Bit (`CLKS_PER_BIT`):** 25,000,000 / 115,200 ≈ **217 clock cycles**[cite: 4, 7, 8, 12]
+## Timing Parameters
+| Parameter | Value | Formula / Notes |
+| :--- | :--- | :--- |
+| **System Clock (`clk`)** | `25 MHz` | `40 ns` period |
+| **Baud Rate** | `115200 bps` | Standard serial rate |
+| **Bit Period** | `8.68 µs` | `1 / 115200` |
+| **Clocks Per Bit (`CLKS_PER_BIT`)** | `217` | `25,000,000 / 115,200` |
 
 ---
 
-## FSM State Machine
+## FSM State Machine Description
 
 | State | Encoding | Description | Next State Condition |
 | :--- | :---: | :--- | :--- |
-| **IDLE** | `2'd0` | Waits for `rx_sync` to go low (falling edge of start bit) | `rx_sync == 0` → **START** |
-| **START** | `2'd1` | Waits **half a bit period** (`CLKS_PER_BIT/2`) to sample the center and validate the start bit | `rx_sync == 0` → **RECV**<br>`rx_sync == 1` → **IDLE** (false glitch) |
-| **RECV** | `2'd2` | Waits full `CLKS_PER_BIT` intervals, sampling 8 data bits (LSB first) into `data_buf` | `bit_index == 7` → **STOP** |
-| **STOP** | `2'd3` | Waits one bit period for the stop bit, loads `data_out <= data_buf`, pulses `data_ready <= 1` for 1 cycle | Always → **IDLE**[cite: 4, 5, 7, 9, 11, 12, 13] |
+| **IDLE** | `2'd0` | Waits for the serial line to go low (start bit) | `rx_sync == 0` → **START** |
+| **START** | `2'd1` | Waits half a bit period (`(CLKS_PER_BIT - 1) / 2`) to validate the start bit at its center | `rx_sync == 0` → **RECV**<br>`rx_sync == 1` → **IDLE** |
+| **RECV** | `2'd2` | Samples 8 data bits (LSB first) at each `CLKS_PER_BIT` interval into `data_buf` | `bit_index == 7` → **STOP** |
+| **STOP** | `2'd3` | Waits one bit period for the stop bit, loads `data_out <= data_buf`, asserts `data_ready <= 1` for 1 clock cycle | Always → **IDLE** |
+
+---
+
+## Internal Registers
+* `state` (`[1:0]`) — Tracks the current FSM state (`IDLE`, `START`, `RECV`, `STOP`).
+* `clk_count` (`[7:0]`) — Counts clock cycles within each UART bit period.
+* `bit_index` (`[2:0]`) — Tracks which of the 8 data bits (`0` to `7`) is being received.
+* `data_buf` (`[7:0]`) — Assembles the incoming serial byte before updating `data_out`.
+* `rx_meta`, `rx_sync` — Two-stage flip-flop synchronizer for `serial_in`.
 
 ---
 
 ## Files
 * [`uart_receiver.v`](./uart_receiver.v) — RTL design module
-* [`uart_receiver_tb.v`](./uart_receiver_tb.v) — Testbench (sends `0x3C` and `0x2F`)
+* [`uart_receiver_tb.v`](./uart_receiver_tb.v) — Testbench (transmits `0x3C` and `0x2F`)
 * [`waveform.png`](./waveform.png) — GTKWave simulation waveform
 
 ---
@@ -83,7 +99,7 @@ module uart_receiver #(
     reg [2:0] bit_index;
     reg [7:0] data_buf;
 
-    // 2-stage synchronizer to prevent metastability
+    // 2-stage synchronizer for asynchronous UART input
     reg rx_meta, rx_sync;
 
     always @(posedge clk) begin
@@ -155,7 +171,7 @@ module uart_receiver #(
         end
     end
 endmodule
-```[cite: 9, 10, 11, 12, 13]
+```
 
 ---
 
@@ -190,7 +206,7 @@ module uart_receiver_tb;
     // Clock generation (25 MHz)
     always #(CLK_PERIOD/2) clk = ~clk;
 
-    // Task to transmit one 8N1 UART frame (LSB first)
+    // UART frame transmitter (8N1, LSB first)
     task send_uart_frame(input [7:0] payload);
         integer i;
         begin
@@ -245,7 +261,7 @@ module uart_receiver_tb;
         $dumpvars(0, uart_receiver_tb);
     end
 endmodule
-```[cite: 14, 15, 16, 17, 18]
+```
 
 ---
 
@@ -260,14 +276,14 @@ verilator --binary -j 0 -Wall uart_receiver.v uart_receiver_tb.v --top uart_rece
 
 ## Simulation Output
 
-Testbench sends `0x3C` (`00111100`) and `0x2F` (`00101111`)[cite: 19]:
+Transmitted bytes: `0x3C` (`00111100`) and `0x2F` (`00101111`)
 
 ```text
 RX [1] @ 83220000 ns = 3c
 RX [2] @ 178700000 ns = 2f
 Final data_out = 2f
 PASS: Two bytes received successfully
-```[cite: 19]
+```
 
 ---
 
@@ -278,17 +294,3 @@ PASS: Two bytes received successfully
 ### View Waveform Locally
 ```bash
 gtkwave uart_receiver_tb.vcd
-```
-
----
-
-## Quick Interview Revision Notes
-
-1. **Why do we need a 2-FF synchronizer (`rx_meta`, `rx_sync`)?**
-   `serial_in` is asynchronous to the receiver's 25 MHz `clk`. Passing it through two flip-flops greatly reduces the chance of **metastability** propagating into the FSM.
-2. **Why wait half a bit period (`CLKS_PER_BIT/2`) in the `START` state?**
-   To sample at the **center** of the start bit. This filters out short noise glitches and guarantees that every subsequent data bit (counted every full `CLKS_PER_BIT` from there) is also sampled right in the middle of its bit window.
-3. **Which bit does UART transmit first?**
-   **LSB first** (Least Significant Bit, `data_buf[0]` up to `data_buf[7]`).
-4. **How is `data_ready` handled?**
-   It is asserted high for **one clock cycle** inside `STOP` when `data_buf` is transferred to `data_out`, and cleared back to `0` on the very next clock edge.
